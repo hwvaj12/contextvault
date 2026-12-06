@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Attach a private, Git-backed local store to a project. Requires Python 3.9+ and Git."""
+import argparse
+import json
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def git(*args, cwd=None, capture=False):
+    return subprocess.run(
+        ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", *args],
+        cwd=cwd, check=True, text=True, stdout=subprocess.PIPE if capture else None
+    ).stdout
+
+
+def check_tree(root):
+    for directory, dirs, files in os.walk(root, onerror=raise_error):
+        for name in dirs[:] + files:
+            item = Path(directory) / name
+            if name.casefold() == ".git":
+                if item == root / ".git" and item.is_dir() and not item.is_symlink():
+                    dirs.remove(name)
+                    continue
+                raise ValueError(f"Nested Git metadata: {item}")
+            mode = item.lstat().st_mode
+            if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                raise ValueError(f"Unsupported entry: {item}")
+
+
+def raise_error(error):
+    raise error
+
+
+def run(args):
+    store = Path(args.store).resolve()
+    if args.command == "init":
+        store.mkdir(mode=0o700, parents=True, exist_ok=False)
+        git("init", "--bare", "--initial-branch=main", str(store))
+        return
+    if git("--git-dir", str(store), "rev-parse", "--is-bare-repository", capture=True).strip() != "true":
+        raise ValueError("Expected a dedicated bare workspace store")
+    raw = Path(args.folder)
+    root = raw.resolve()
+    if raw.is_symlink() or root == store or store in root.parents or root in store.parents:
+        raise ValueError("Choose separate checkout and store paths")
+    marker = root / ".git" / "contextvault-local.json"
+    identity = {"store": str(store), "folder": str(root)}
+    if args.command == "checkout":
+        root.mkdir(mode=0o700, exist_ok=False)
+        git("clone", "--no-local", "--", str(store), str(root))
+        marker.write_text(json.dumps(identity))
+        return
+    if marker.is_symlink() or json.loads(marker.read_text()) != identity:
+        raise ValueError("Checkout ownership mismatch")
+    if git("rev-parse", "--show-toplevel", cwd=root, capture=True).strip() != str(root):
+        raise ValueError("Unexpected checkout root")
+    check_tree(root)
+    git("add", "--force", "--all", "--", ".", cwd=root)
+    diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=root)
+    if diff.returncode == 1:
+        git("-c", "user.name=ContextVault", "-c", "user.email=contextvault@localhost",
+            "commit", "-m", "Check in workspace files", cwd=root)
+    elif diff.returncode:
+        diff.check_returncode()
+    head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"],
+                          cwd=root, capture_output=True, text=True)
+    if head.returncode == 0:
+        git("push", "--", str(store), "HEAD:refs/heads/main", cwd=root)
+        print(head.stdout.strip(), flush=True)
+    elif head.returncode != 1 or git("--git-dir", str(store), "show-ref", capture=True):
+        raise ValueError("Could not verify empty workspace")
+    if args.detach:
+        shutil.rmtree(root)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    cli = argparse.ArgumentParser(description=__doc__)
+    subs = cli.add_subparsers(dest="command", required=True)
+    for name in ("init", "checkout", "checkin"):
+        command = subs.add_parser(name)
+        command.add_argument("store")
+        if name != "init":
+            command.add_argument("folder")
+        if name == "checkin":
+            command.add_argument("--detach", action="store_true")
+    run(cli.parse_args())
