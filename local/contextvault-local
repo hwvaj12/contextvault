@@ -6,7 +6,6 @@ import os
 import shutil
 import stat
 import subprocess
-import tempfile
 from pathlib import Path
 
 
@@ -71,7 +70,7 @@ def run(args):
     if head.returncode == 0:
         git("push", "--", str(store), "HEAD:refs/heads/main", cwd=root)
         print(head.stdout.strip(), flush=True)
-    elif head.returncode != 1 or git("--git-dir", str(store), "show-ref", capture=True):
+    elif head.returncode != 1 or git("--git-dir", str(store), "for-each-ref", "refs/heads/main", capture=True):
         raise ValueError("Could not verify empty workspace")
     if args.detach:
         shutil.rmtree(root)
@@ -83,9 +82,19 @@ if __name__ == "__main__":
     subs = cli.add_subparsers(dest="command", required=True)
     for name in ("init", "checkout", "checkin"):
         command = subs.add_parser(name)
-        command.add_argument("store")
+        command.add_argument("--config", type=Path)
+        command.add_argument("store", nargs="?")
         if name != "init":
-            command.add_argument("folder")
+            command.add_argument("folder", nargs="?")
         if name == "checkin":
             command.add_argument("--detach", action="store_true")
-    run(cli.parse_args())
+    args = cli.parse_args()
+    if args.config:
+        if args.store or getattr(args, "folder", None):
+            cli.error("Use either --config or positional paths")
+        config = json.loads(args.config.read_text())
+        for key in ("store", "folder") if args.command != "init" else ("store",):
+            setattr(args, key, args.config.resolve().parent / Path(config[key]).expanduser())
+    if not args.store or (args.command != "init" and not args.folder):
+        cli.error("Missing store or folder")
+    run(args)
