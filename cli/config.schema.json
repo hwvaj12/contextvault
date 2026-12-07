@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ContextVault service attachments",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "attachments"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "attachments": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workspaceId",
+          "mountPath",
+          "mode"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mountPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "New project-relative file or folder; parent must exist."
+          },
+          "sourcePath": {
+            "type": "string",
+            "minLength": 1,
+            "default": ".",
+            "description": "Existing workspace-relative file or directory, or . for the complete workspace."
+          },
+          "mode": {
+            "enum": [
+              "read-only",
+              "read-write"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,40 @@
 # ContextVault CLI
 
+Attach workspace files inside a project, save changes back, and detach temporary content.
+This package uses the HTTP service; the separate Python local utility requires no service.
+See the [attachment guide](../docs/quickstart/attachments.md) for both modes.
+
+## Attach, save, and detach
+
+Copy `contextvault.example.json` from this package to `.contextvault.json` in the consuming project.
+Replace the workspace ID and attachment paths. Create the mount parent, but leave the target absent.
+The configuration contains no credentials or private session paths.
+
+```sh
+contextvault attach --config /absolute/project/.contextvault.json --attachment reference \
+  --state-dir /absolute/private/sessions/task-123 \
+  --agent-label my-agent --task update-context --reason requested-work
+contextvault save --session /absolute/private/sessions/task-123 --writers-stopped
+contextvault detach --session /absolute/private/sessions/task-123 --writers-stopped
+```
+
+Use the returned `attachment.path` for ordinary reads and writes.
+Save publishes a checkpoint and keeps the attachment. Detach saves remaining edits and removes its owned link and checkout.
+Use `--discard` with detach only to discard unpublished edits explicitly.
+Read-only attachments detach without content publication.
+Stop all writers before save, detach, or reconcile. Renew active leases with heartbeat, normally once per minute.
+Status, heartbeat, and reconcile accept either the state directory or its `attachment.json` path.
+After controller failure, stop every controller and writer, then reconcile with `--controllers-stopped --writers-stopped`.
+Preserve state and attachment files after conflicts or unknown outcomes; a failed save does not authorize deletion.
+Use detach rather than the lower-level cleanup or abort commands for attachment sessions.
+A replaced attachment is retained for manual resolution.
+
+The package ships `config.schema.json` for editors. Paths resolve relative to the configuration directory.
+A selected source file or folder retains a complete private workspace checkout behind its project-local symlink.
+Exclude attachment paths from the enclosing project Git repository; ContextVault does not edit its ignore rules.
+
+## Lower-level workspace commands
+
 The CLI materializes ordinary files beside your agent. ContextVault authorizes access and publishes revisions through HTTP.
 Agents remain independently launched. Git and S3 use the same client commands.
 

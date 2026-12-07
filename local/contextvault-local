@@ -9,10 +9,18 @@ import subprocess
 from pathlib import Path
 
 
-def git(*args, cwd=None, capture=False):
+def git_result(*args, cwd=None, **kwargs):
+    # The enclosing project may itself run under a Git wrapper. Never inherit its Git context.
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     return subprocess.run(
         ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", *args],
-        cwd=cwd, check=True, text=True, stdout=subprocess.PIPE if capture else None
+        cwd=cwd, env=environment, **kwargs
+    )
+
+
+def git(*args, cwd=None, capture=False):
+    return git_result(
+        *args, cwd=cwd, check=True, text=True, stdout=subprocess.PIPE if capture else None
     ).stdout
 
 
@@ -26,12 +34,38 @@ def check_tree(root):
                     continue
                 raise ValueError(f"Nested Git metadata: {item}")
             mode = item.lstat().st_mode
-            if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)) or (stat.S_ISREG(mode) and item.lstat().st_nlink != 1):
                 raise ValueError(f"Unsupported entry: {item}")
 
 
 def raise_error(error):
     raise error
+
+
+def file_identity(item):
+    metadata = item.lstat()
+    return [metadata.st_dev, metadata.st_ino]
+
+
+def verify_checkout(root, marker, expected, allow_legacy=False):
+    git_dir = root / ".git"
+    if not root.is_dir() or root.is_symlink() or not git_dir.is_dir() or git_dir.is_symlink():
+        raise ValueError("Expected the owned checkout and regular Git directory")
+    if not marker.is_file() or marker.is_symlink() or marker.lstat().st_nlink != 1:
+        raise ValueError("Expected the owned checkout marker")
+    actual = json.loads(marker.read_text())
+    legacy = {key: expected[key] for key in ("store", "folder")}
+    if actual != expected and not (allow_legacy and actual == legacy):
+        raise ValueError("Checkout ownership mismatch")
+    if git("rev-parse", "--show-toplevel", cwd=root, capture=True).strip() != str(root):
+        raise ValueError("Unexpected checkout root")
+    if actual == legacy:
+        # Only the legacy checkin command can adopt an original-format marker.
+        # New detach calls always require the recorded inode identities.
+        with marker.open("w") as output:
+            json.dump(expected, output)
+            output.flush()
+            os.fsync(output.fileno())
 
 
 def run(args):
@@ -48,31 +82,38 @@ def run(args):
         raise ValueError("Choose separate checkout and store paths")
     marker = root / ".git" / "contextvault-local.json"
     identity = {"store": str(store), "folder": str(root)}
-    if args.command == "checkout":
+    if args.command in ("checkout", "attach"):
         root.mkdir(mode=0o700, exist_ok=False)
         git("clone", "--no-local", "--", str(store), str(root))
-        marker.write_text(json.dumps(identity))
+        identity.update({"rootIdentity": file_identity(root), "gitIdentity": file_identity(root / ".git")})
+        with marker.open("x") as output:
+            json.dump(identity, output)
+            output.flush()
+            os.fsync(output.fileno())
         return
-    if marker.is_symlink() or json.loads(marker.read_text()) != identity:
-        raise ValueError("Checkout ownership mismatch")
-    if git("rev-parse", "--show-toplevel", cwd=root, capture=True).strip() != str(root):
-        raise ValueError("Unexpected checkout root")
+    identity.update({"rootIdentity": file_identity(root), "gitIdentity": file_identity(root / ".git")})
+    verify_checkout(root, marker, identity, allow_legacy=args.command == "checkin")
     check_tree(root)
+    if args.command == "detach" and args.discard:
+        verify_checkout(root, marker, identity)
+        shutil.rmtree(root)
+        return
     git("add", "--force", "--all", "--", ".", cwd=root)
-    diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=root)
+    diff = git_result("diff", "--cached", "--quiet", cwd=root)
     if diff.returncode == 1:
         git("-c", "user.name=ContextVault", "-c", "user.email=contextvault@localhost",
             "commit", "-m", "Check in workspace files", cwd=root)
     elif diff.returncode:
         diff.check_returncode()
-    head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"],
-                          cwd=root, capture_output=True, text=True)
+    head = git_result("rev-parse", "--verify", "--quiet", "HEAD",
+                      cwd=root, capture_output=True, text=True)
     if head.returncode == 0:
         git("push", "--", str(store), "HEAD:refs/heads/main", cwd=root)
         print(head.stdout.strip(), flush=True)
     elif head.returncode != 1 or git("--git-dir", str(store), "for-each-ref", "refs/heads/main", capture=True):
         raise ValueError("Could not verify empty workspace")
-    if args.detach:
+    if args.command == "detach" or getattr(args, "detach", False):
+        verify_checkout(root, marker, identity)
         shutil.rmtree(root)
 
 
@@ -80,7 +121,7 @@ if __name__ == "__main__":
     os.umask(0o077)
     cli = argparse.ArgumentParser(description=__doc__)
     subs = cli.add_subparsers(dest="command", required=True)
-    for name in ("init", "checkout", "checkin"):
+    for name in ("init", "checkout", "checkin", "attach", "save", "detach"):
         command = subs.add_parser(name)
         command.add_argument("--config", type=Path)
         command.add_argument("store", nargs="?")
@@ -88,11 +129,19 @@ if __name__ == "__main__":
             command.add_argument("folder", nargs="?")
         if name == "checkin":
             command.add_argument("--detach", action="store_true")
+        if name in ("save", "detach"):
+            command.add_argument("--writers-stopped", action="store_true", required=True)
+        if name == "detach":
+            command.add_argument("--discard", action="store_true")
     args = cli.parse_args()
     if args.config:
         if args.store or getattr(args, "folder", None):
             cli.error("Use either --config or positional paths")
         config = json.loads(args.config.read_text())
+        if not isinstance(config, dict) or set(config) != {"store", "folder"}:
+            cli.error("Configuration must contain exactly store and folder")
+        if any(not isinstance(config[key], str) or not config[key].strip() for key in config):
+            cli.error("Configuration paths must be nonempty strings")
         for key in ("store", "folder") if args.command != "init" else ("store",):
             setattr(args, key, args.config.resolve().parent / Path(config[key]).expanduser())
     if not args.store or (args.command != "init" and not args.folder):

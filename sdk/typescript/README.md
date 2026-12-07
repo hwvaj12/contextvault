@@ -26,6 +26,50 @@ const cv = new ContextVaultClient({
 });
 ```
 
+## Attach workspace files to a project
+
+```typescript
+const attached = await cv.attachWorkspace({
+  workspaceId: "ws_...",
+  projectDirectory: "/absolute/project",
+  mountPath: "context/reference", // New target; parent directory already exists.
+  sourcePath: ".",               // Or an existing workspace-relative file/folder.
+  stateDirectory: "/absolute/private/sessions/task-123", // New, outside project.
+  mode: "read-write",
+  agentLabel: "existing-agent",
+  task: "Update context",
+  reason: "Requested work",
+});
+// Read and edit attached.path with ordinary filesystem operations.
+// Schedule attached.heartbeat() while the agent works.
+// Stop every writer before either command:
+await attached.save({ writersStopped: true }); // Publish and continue at the same path.
+await attached.detach({ writersStopped: true }); // Save remaining edits, then clean up.
+```
+
+`sourcePath` selects visibility through the attachment; it does not narrow service authorization.
+The SDK captures the complete private checkout, preserving files outside that selection.
+Read-only sessions reject save; detach ends them without publishing content.
+`detach({ writersStopped: true, discard: true })` explicitly discards unpublished edits.
+The SDK never commits or changes the enclosing project's Git configuration.
+
+Retain `attached.privateStatePath`, which identifies `attachment.json` rather than the underlying session journal.
+After interruption, call `cv.resumeAttachment(savedPath)`, then `reconcile({ writersStopped: true })` with all controllers stopped.
+Resume loads state without issuing HTTP commands.
+Reconciliation completes the original save or detach, including incomplete local cleanup.
+A conflict or uncertain publication preserves the attachment and checkout.
+After a known failed save or missing source-path installation, explicit discard can abort and clean the retained checkout.
+An uncertain command must reconcile before discard.
+Do not remove recovery files or replace an uncertain save with a new session.
+Use one controller per attachment; the CLI supplies a cooperative cross-process controller marker.
+
+Attachments use POSIX symlinks. Both project and private checkout must be accessible to the agent process.
+Parents must already exist without symlink ancestry; mount targets must be absent.
+Private state must be outside the project and cannot contain the project.
+The SDK verifies link target and identity before detachment and never deletes replacement user files.
+This is cooperative filesystem access, not process isolation or an OS filesystem mount.
+Windows is not verified. See the [attachment guide](../../docs/quickstart/attachments.md).
+
 ## Usage
 
 ### Create a workspace

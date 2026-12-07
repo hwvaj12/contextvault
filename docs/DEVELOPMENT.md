@@ -132,6 +132,20 @@ LocalStack profiles use dummy credentials and block inherited AWS credential sel
 The optional `--require-real-s3` gate requires AWS and rejects emulator targets.
 LocalStack verification does not establish AWS IAM, KMS, or production networking behavior.
 
+## Attachment verification
+
+```sh
+npm --prefix sdk/typescript ci --ignore-scripts
+npm --prefix sdk/typescript run build
+npx vitest run tests/attachments
+python3 -m unittest discover -s tests/local -v
+```
+
+The attachment suite starts isolated real HTTP services and installs packed SDK/CLI artifacts in a fresh consumer.
+`CV_TEST_BACKEND=s3` selects S3; provide the explicit nonproduction `CV_TEST_S3_*` target described below.
+The local suite uses disposable bare Git stores and no service.
+These focused checks do not replace the broader workspace release matrix.
+
 ## Verification
 
 | Purpose | Command |

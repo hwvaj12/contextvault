@@ -1,6 +1,10 @@
 # Architecture
 
-ContextVault coordinates authoritative workspace changes for independently executed agents.
+ContextVault attaches ordinary workspace files to projects, saves their changes back, and detaches temporary content.
+The deployment can be a server-free local utility or the shared HTTP service described below.
+See [attachments](quickstart/attachments.md) for both workflows.
+
+The shared service coordinates authoritative workspace changes for independently executed agents.
 The service accepts immutable snapshots through one publication protocol.
 Clients materialize those snapshots beside the agents that use them.
 
@@ -27,6 +31,10 @@ flowchart LR
 
 The agent host owns execution, writer coordination, and isolation.
 The client owns local files, private journals, immutable captures, and explicit cleanup.
+TypeScript attachments expose a complete checkout or selected path through an owned project-local symlink.
+The complete checkout remains outside the project, preserving unselected content during publication.
+Local utility checkouts are ordinary nested directories with independent Git metadata.
+Neither workflow treats an enclosing project commit as publication of the attached workspace.
 The service owns authorization, run state, accepted revisions, audit, and expiry.
 
 AgentCore is not required by the implemented protocol.

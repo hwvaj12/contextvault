@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "attachments": {
+    "reference": {
+      "workspaceId": "workspace-id",
+      "sourcePath": ".",
+      "mountPath": "context/reference",
+      "mode": "read-write"
+    }
+  }
+}

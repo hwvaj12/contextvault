@@ -1,7 +1,7 @@
 {
   "name": "contextvault",
   "version": "1.0.0",
-  "description": "**Multi-tenant, versioned workspace layer for AI agent memory.**",
+  "description": "Attach workspace files to projects, save changes back, and detach temporary content",
   "main": "dist/index.js",
   "scripts": {
     "dev": "dotenv -e .env -- ts-node-dev --respawn --transpile-only src/index.ts",
@@ -21,7 +21,9 @@
     "test:migration": "node scripts/run-workspace-tests.mjs migration",
     "test:e2e": "node scripts/run-workspace-tests.mjs e2e",
     "test:docs": "node scripts/verify-workspace-docs.mjs",
-    "verify:workspace-release": "node scripts/run-workspace-tests.mjs release"
+    "verify:workspace-release": "node scripts/run-workspace-tests.mjs release",
+    "test:attachments": "vitest run tests/attachments",
+    "test:local": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/local -v"
   },
   "repository": {
     "type": "git",

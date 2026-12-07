@@ -1,7 +1,10 @@
 # Installed client guide
 
 This file retains its historical name, `SDK_PLAN.md`, but describes the current client contracts.
-TypeScript, Python, PHP, CLI, and MCP clients use authenticated ContextVault HTTP operations.
+The service SDKs, CLI, and MCP clients use authenticated ContextVault HTTP operations.
+The separate local utility runs without that service.
+TypeScript and the CLI also expose [attach, save, and detach](quickstart/attachments.md).
+Python, PHP, and MCP retain their existing workspace lifecycle; their attachment aliases are not implemented.
 They do not select canonical storage locations.
 
 ## Packages and runtime requirements

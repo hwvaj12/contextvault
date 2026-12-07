@@ -1,5 +1,9 @@
 # Installed client quickstart
 
+For the primary attach–use–save–detach workflow, start with [attachments](attachments.md).
+This page covers installed service clients and lower-level lifecycle examples.
+The local utility works without a service.
+
 These examples use ordinary client-local files and the authenticated HTTP lifecycle.
 ContextVault controls publication; your application owns agent execution.
 The examples create disposable workspaces and publish test contents under the selected customer.

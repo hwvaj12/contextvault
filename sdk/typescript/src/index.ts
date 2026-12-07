@@ -70,3 +70,5 @@ export * from "./resources";
 export * from "./session";
 export * from "./manifest";
 export { RunExpiredError, OutcomeUnknownError } from "./errors";
+
+export * from "./attachment";

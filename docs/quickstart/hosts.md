@@ -1,6 +1,8 @@
 # Agent environments
 
-ContextVault supplies authenticated workspace access and authoritative publication.
+ContextVault can run as a local utility or through a shared service.
+The [attachment guide](attachments.md) covers both deployments and project filesystem integration.
+This page describes authenticated workspace access and publication through the shared service.
 Your existing application or host executes the agent.
 The same HTTP lifecycle works with Git and S3 storage bindings.
 

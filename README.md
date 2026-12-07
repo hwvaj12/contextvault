@@ -1,14 +1,27 @@
 # ContextVault
 
-ContextVault gives existing agents versioned workspaces through an authenticated HTTP service.
-Agents use ordinary files beside their own processes.
-ContextVault controls access, accepted revisions, finalize, abort, and recovery.
+ContextVault attaches workspace files to any project, saves changes back to their source, and detaches temporary files.
+Agents use ordinary filesystem operations while the workspace is attached.
+The next checkout receives the saved context.
+Workspace content can be notes, user information, instructions, code, or other files; ContextVault does not prescribe its meaning.
 
-Git and S3 store immutable revision contents behind the same ports.
-A transactional SQLite catalog holds the authoritative current revision.
-Changing a storage adapter preserves the client protocol.
+## Choose a workflow
 
-## Start here
+- **Local utility:** use Python and Git without a running service. A dedicated private bare Git store owns workspace history.
+- **Shared service:** use the TypeScript SDK or CLI to attach managed workspace files through an authenticated HTTP service.
+  Git or S3 stores immutable revisions, and SQLite tracks accepted revisions and permissions.
+- **Agent integration:** give an agent the [reusable skill](skills/contextvault/SKILL.md) and the chosen workflow's generic configuration.
+
+Both workflows follow **attach → use ordinary files → save → detach**.
+The [North Star](docs/VISION.md) defines the enduring product contract.
+Detach saves first unless the caller explicitly chooses to discard edits.
+The [attachment guide](docs/quickstart/attachments.md) explains configuration, commands, recovery, and evidence boundaries.
+
+A project commit and a ContextVault save are independent operations.
+The application decides which files enter the model's context and stops its writers before saving.
+ContextVault does not run agents or automatically capture application databases.
+
+## Shared service setup
 
 1. Read the [service setup](docs/DEVELOPMENT.md#start-an-isolated-service).
 2. Install a client using the [local artifact quickstart](docs/quickstart/clients.md).
@@ -20,7 +33,7 @@ S3 stores revision bytes; it does not replace the catalog.
 Application workers, containers, local CLIs, and remote agents keep their existing execution environments.
 AgentCore and S3 Files mounts are possible future adapters.
 
-## Workspace lifecycle
+## Shared service workspace lifecycle
 
 1. Open a scoped run against an accepted revision.
 2. Give your existing agent the client-local workspace path.

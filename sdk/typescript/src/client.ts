@@ -1,3 +1,4 @@
+import { WorkspaceAttachment, type AttachWorkspaceOptions } from "./attachment";
 import { ClientOptions } from "./types";
 import { Workspaces } from "./workspaces";
 import { Webhooks } from "./webhooks";
@@ -57,6 +58,13 @@ export class ContextVaultClient {
     this.workspaces = new Workspaces(httpConfig, options => this.openWorkspace(options), options => this.createWorkspace(options), id => this.transport.json("GET", `/v1/workspaces/${encodeURIComponent(id)}`));
     this.webhooks = new Webhooks(httpConfig);
     this.apiKeys = new ApiKeys(httpConfig);
+  }
+
+  attachWorkspace(options: AttachWorkspaceOptions): Promise<WorkspaceAttachment> {
+    return WorkspaceAttachment.open(this, options);
+  }
+  resumeAttachment(privateStatePath: string): Promise<WorkspaceAttachment> {
+    return WorkspaceAttachment.resume(this, privateStatePath);
   }
 
   openWorkspace(options: OpenWorkspaceOptions): Promise<LocalWorkspaceSession> {

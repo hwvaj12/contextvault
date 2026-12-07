@@ -1,10 +1,22 @@
 {
   "name": "@contextvault/cli",
   "version": "0.1.0",
-  "description": "Client-local workspaces for independently launched agents",
+  "description": "Attach, save, and detach managed workspace files in any project",
   "license": "MIT",
-  "bin": { "contextvault": "bin/contextvault.cjs" },
-  "files": ["bin", "lib", "README.md"],
-  "engines": { "node": ">=18.0.0" },
-  "dependencies": { "@contextvault/sdk": "0.1.0" }
+  "bin": {
+    "contextvault": "bin/contextvault.cjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md",
+    "contextvault.example.json",
+    "config.schema.json"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@contextvault/sdk": "0.1.0"
+  }
 }

@@ -63,6 +63,8 @@ export class LocalWorkspaceSession {
   get run(): RunView { if (!this.data.runView) throw localError("INVALID_TRANSITION", "Run identity is still pending"); return JSON.parse(JSON.stringify(this.data.runView)) as RunView; }
   get baseCommit() { return this.run.baseRevisionId; }
   get sessionStatus() { return this.data.sessionStatus; }
+  /** An uncertain command must settle before explicit abandonment. */
+  get hasPendingCommand() { return this.data.pendingCommand !== null; }
   get materializationState() { return this.data.state; }
   get cleanupState() { return this.data.cleanup.state; }
   get outcome() { return this.data.runView?.outcome ? { ...this.data.runView.outcome } : null; }
